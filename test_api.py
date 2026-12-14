@@ -68,13 +68,10 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.send(),503)
         self.assertEqual(self.get()[0],503)
 
-    def test_07_demo(self):
-        n=self.get('demo')[1]['count']
-        self.assertEqual(self.send(demo=True),201)
-        v=self.get('demo')[1]
-        self.assertEqual((v['count'],v['reviews'][0]['comment']),(n+1,'Быстро'))
+    def test_07_demo_removed(self):
+        self.assertEqual(self.send(demo=True),400)
         self.assertEqual(self.get()[1]['count'],0)
-        self.assertEqual(self.get('all')[1]['count'],n+1)
+        self.assertEqual(self.get('all')[1]['count'],0)
 
     def test_08_access(self):
         self.assertEqual(self.get(key='')[0],403)

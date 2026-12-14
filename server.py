@@ -32,6 +32,9 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<n<=16384:
                 return 400,'Проверьте размер запроса.'
             return auth.handle(u.path.split('/')[-1],json.loads(self.rfile.read(n)),token)
+        if self.command=='GET' and u.path=='/api/v1/public-feedback':
+            with closing(core.connect()) as db:
+                return 200,core.public_reviews(db)
         if self.command=='GET' and u.path=='/api/v1/mine':
             if not owner:
                 return 401,'Войдите как клиент.'

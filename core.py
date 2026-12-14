@@ -1,4 +1,4 @@
-from datetime import datetime, date, timedelta
+from datetime import datetime, date
 from pathlib import Path
 import sqlite3, os
 
@@ -29,22 +29,6 @@ def init(db):
                 db.execute('ALTER TABLE feedback ADD COLUMN '+field)
         db.execute('CREATE INDEX IF NOT EXISTS by_date ON feedback(created_at)')
         db.execute('CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY)')
-        if db.execute("INSERT OR IGNORE INTO settings VALUES ('demo_v1')").rowcount:
-            samples = [
-                (1,5,'Помогли выбрать подходящий тариф.'),
-                (3,4,'Курьер заранее позвонил.'),
-                (2,3,'Ждал у стойки около пятнадцати минут.'),
-                (1,5,'Объяснили, как оформить возврат.'),
-                (4,2,'Пришлось дважды заполнять заявление.'),
-                (3,5,'Всё привезли вовремя.'),
-                (2,4,'Быстро нашли заказ.'),
-                (1,5,'Понятно ответили на все вопросы.')]
-            for i,(sid,score,note) in enumerate(samples):
-                when = datetime.now() - timedelta(hours=5 + (len(samples)-i-1)*19)
-                db.execute("""INSERT INTO feedback
-                    (request_id,service_id,rating,category,comment,created_at,demo)
-                    VALUES (?,?,?,'Демо',?,?,1)""",
-                    (f'seed-{i}',sid,score,note,when.isoformat(timespec='seconds')))
 
 
 def save(db, data, owner):
@@ -55,10 +39,9 @@ def save(db, data, owner):
         return 400,'Введите имя длиной до 40 символов.'
     rid, sid = data.get('requestId'), data.get('serviceId')
     rating, note = data.get('rating'), data.get('comment','')
-    demo = data.get('demo', False)
     if not isinstance(rid,str) or not 1 <= len(rid.strip()) <= 100:
         return 400, 'Проверьте номер запроса.'
-    if type(demo) is not bool or data.get('completed') is not True:
+    if data.get('demo', False) is not False or data.get('completed') is not True:
         return 400, 'Подтвердите, что услуга оказана.'
     if type(sid) is not int or not 1 <= sid <= 2147483647:
         return 400, 'Выберите услугу.'
@@ -72,8 +55,8 @@ def save(db, data, owner):
         row = db.execute("""INSERT INTO feedback
             (request_id,service_id,rating,category,comment,created_at,demo,owner,author)
             VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(request_id) DO NOTHING RETURNING feedback_id""",
-            (rid,sid,rating,'Демо' if demo else 'Обслуживание',note.strip(),
-             datetime.now().isoformat(timespec='seconds'),int(demo),owner,name.strip()))
+            (rid,sid,rating,'Обслуживание',note.strip(),
+             datetime.now().isoformat(timespec='seconds'),0,owner,name.strip()))
         result=row.fetchone()
     if not result:
         return 409, 'Запрос уже обработан. Повторная запись не создана.'
@@ -86,13 +69,10 @@ def summary(db,q):
     except (ValueError, KeyError):
         return 400,'Выберите обе даты.'
     kind = q.get('type','all')
-    if start>end or kind not in ('all','demo','real'):
-        return 400,'Проверьте период и тип отзывов.'
-    where=' WHERE deleted=0 AND created_at >= ? AND created_at <= ?'
+    if start>end or kind not in ('all','real'):
+        return 400,'Проверьте период.'
+    where=' WHERE deleted=0 AND demo=0 AND created_at >= ? AND created_at <= ?'
     params=[str(start),str(end)+'T23:59:59.999999']
-    if kind!='all':
-        where+=' AND demo=?'
-        params.append(int(kind=='demo'))
     db.execute('BEGIN')
     scores=[0]*5
     for group in db.execute('SELECT rating,COUNT(*) AS n FROM feedback'+where+' GROUP BY rating',params):
@@ -103,6 +83,14 @@ def summary(db,q):
         FROM feedback f JOIN service s USING(service_id)"""+where+
         ' ORDER BY created_at DESC, feedback_id DESC',params)
     return 200,dict(count=total,average=avg,scores=scores,reviews=[dict(r) for r in rows])
+
+
+def public_reviews(db):
+    rows=db.execute("""SELECT f.feedback_id AS id,s.name,f.rating,f.comment,f.created_at,f.author,f.reply,f.edited
+        FROM feedback f JOIN service s USING(service_id)
+        WHERE f.deleted=0 AND f.demo=0
+        ORDER BY f.created_at DESC,f.feedback_id DESC LIMIT 100""")
+    return [dict(r) for r in rows]
 
 
 def mine(db,owner):

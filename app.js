@@ -7,7 +7,7 @@ let now=new Date(),start=new Date();
 start.setDate(now.getDate()-29);
 const filters={start:day(start),end:day(now),type:'all'};
 let key='',page='',seq=0,notice='',records=[],profiles={},user=null;
-let drafts={review:{},demo:{}};
+let drafts={review:{}};
 try{key=sessionStorage.getItem('session')||''}catch{}
 function header(){
  $('nav').hidden=user?.role==='manager';
@@ -16,7 +16,7 @@ function header(){
   if(!user)return signIn(render);
   try{await api('logout',{})}catch{}
   try{sessionStorage.removeItem('session')}catch{}
-  drafts={review:{},demo:{}};user=null;key='';notice='';header();go('review');
+  drafts={review:{}};user=null;key='';notice='';header();go('review');
  };
 }
 function go(next){if(page===next)render();else location.hash=next}
@@ -75,64 +75,41 @@ function rating(score,comment){
  <textarea id="comment" name="comment" maxlength="500" rows="3" placeholder="Что понравилось или что можно улучшить?">${esc(comment)}</textarea></div>`;
 }
 async function review(v){
- const demo=page==='demo',d=drafts[page],section=page;
- const step=demo&&!d.completed;
- const services=await api('services');
- if(v!==seq)return;
- main.innerHTML=`<div class="box"><h1>${demo?'Тестовое оказание услуги':'Оставить отзыв'}</h1>
- ${demo?`<p class="demo">${step?'Шаг 1 из 2. Выберите услугу и подтвердите получение.':'Шаг 2 из 2. Оцените услугу.'} Отзыв получит отметку «Демо».</p>`:
- '<p class="muted">Как вы оцениваете обслуживание?</p>'}
- <form id="review"><label class="field">Услуга<select name="service" required ${demo&&!step?'disabled':''}>
- <option value="">Выберите из списка</option>${services.map(s=>`<option value="${s.id}" ${d.serviceId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
- ${demo&&!step?'<p class="muted">Услуга оказана · <a href="#" id="back" class="link">Изменить выбор</a></p>':
- `<label class="check"><input name="confirmService" type="checkbox" required ${d.completed?'checked':''}>Услуга оказана</label>`}
- ${step?'':rating(d.rating,d.comment)}${errorBox}
- <button class="submit">${step?'Перейти к оценке':demo?'Отправить тестовый отзыв':'Отправить отзыв'}</button>
- </form></div><div class="try"><a class="link" href="${demo?'#review':'#demo'}">${demo?'Вернуться к обычному отзыву':'Тестовое оказание услуги'}</a></div>`;
- if($('#back'))$('#back').onclick=e=>{e.preventDefault();d.completed=false;render()};
+ const d=drafts.review,section='review';
+ const services=await api('services');if(v!==seq)return;
+ main.innerHTML=`<div class="box"><h1>Оставить отзыв</h1><p class="muted">Как вы оцениваете обслуживание?</p>
+ <form id="review"><label class="field">Услуга<select name="service" required><option value="">Выберите из списка</option>${services.map(s=>`<option value="${s.id}" ${d.serviceId===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+ <label class="check"><input name="confirmService" type="checkbox" required ${d.completed?'checked':''}>Услуга оказана</label>
+ ${rating(d.rating,d.comment)}${errorBox}<button class="submit">Отправить отзыв</button></form></div>`;
  const form=$('#review'),f=form.elements;
- function capture(){
-  d.serviceId=+f.service.value;
-  if(f.confirmService)d.completed=f.confirmService.checked;
-  if(!step){d.rating=+f.rating.value;d.comment=f.comment.value}
- }
+ function capture(){d.serviceId=+f.service.value;d.completed=f.confirmService.checked;d.rating=+f.rating.value;d.comment=f.comment.value}
  form.oninput=()=>{capture();d.requestId=null;form.querySelector('.error').textContent=''};
- form.onsubmit=e=>{
-  e.preventDefault();capture();
-  if(step)return render();
-  if(!user)return signIn(submit);
-  submit();
- };
+ form.onsubmit=e=>{e.preventDefault();capture();if(!user)return signIn(submit);submit()};
  async function submit(){
   if(!form.isConnected)return;
-  d.requestId??=crypto.randomUUID();
-  const controls=[...f].filter(x=>!x.disabled);controls.forEach(x=>x.disabled=true);
+  d.requestId??=crypto.randomUUID();const controls=[...f];controls.forEach(x=>x.disabled=true);
   let duplicate=false;
-  try{await api('feedback',{...d,demo,author:user.name})}
-  catch(e){
-   if(e.status!==409){form.querySelector('.error').textContent=e.message;controls.forEach(x=>x.disabled=false);return}
-   duplicate=true;
-  }
-  drafts[section]={};
-  if(!form.isConnected)return;
-  main.innerHTML=`<div class="box"><h1>${duplicate?'Отзыв уже сохранён':demo?'Тестовый отзыв сохранён':'Спасибо за отзыв!'}</h1>
-  <p>${duplicate?'Повторная запись не создана.':'В разделе «Мои отзывы» можно изменить оценку и прочитать ответ руководителя.'}</p>
-  <div class="actions"><a class="button" href="#mine">Мои отзывы</a><button class="light">Оставить ещё один</button></div></div>`;
+  try{await api('feedback',{...d,demo:false,author:user.name})}
+  catch(e){if(e.status!==409){form.querySelector('.error').textContent=e.message;controls.forEach(x=>x.disabled=false);return}duplicate=true}
+  drafts[section]={};if(!form.isConnected)return;
+  main.innerHTML=`<div class="box"><h1>${duplicate?'Отзыв уже сохранён':'Спасибо за отзыв!'}</h1>
+  <p>${duplicate?'Повторная запись не создана.':'Теперь его увидят другие клиенты в разделе «Отзывы клиентов».'}</p>
+  <div class="actions"><a class="button" href="#public">Отзывы клиентов</a><button class="light">Оставить ещё один</button></div></div>`;
   $('main button').onclick=render;
  }
 }
-function cards(rows,manager){
+function cards(rows,manager,editable=false){
  records=rows;
  return rows.map(r=>{
   const [date,time]=r.created_at.split('T');
-  return `<article data-id="${r.id}"><div class="row"><h2>${esc(r.name)} ${r.demo?'<span class="badge">Демо</span>':''}</h2>
+  return `<article data-id="${r.id}"><div class="row"><h2>${esc(r.name)}</h2>
   <span class="score">★ ${r.rating} из 5</span></div>
-  <p class="muted">${manager?esc(r.author||'Без имени')+' · ':''}${date.split('-').reverse().join('.')} ${(time||'').slice(0,5)}${r.edited?' · Изменено':''}</p>
+  <p class="muted">${esc(r.author||'Клиент')} · ${date.split('-').reverse().join('.')} ${(time||'').slice(0,5)}${r.edited?' · Изменено':''}</p>
   <p>${esc(r.comment)||'<small>Без комментария</small>'}</p>
   ${r.reply?`<div class="answer"><b>Ответ руководителя</b><p>${esc(r.reply)}</p></div>`:''}
-  <div class="actions">${manager?`<button data-action="reply">${r.reply?'Изменить ответ':'Ответить'}</button>
-  ${r.reply?'<button class="light" data-action="clear">Удалить ответ</button>':''}`:'<button class="light" data-action="edit">Редактировать</button>'}
-  <button class="red" data-action="delete">${manager?'Удалить отзыв':'Удалить'}</button></div></article>`;
+  ${manager?`<div class="actions"><button data-action="reply">${r.reply?'Изменить ответ':'Ответить'}</button>
+  ${r.reply?'<button class="light" data-action="clear">Удалить ответ</button>':''}<button class="red" data-action="delete">Удалить отзыв</button></div>`:
+  editable?'<div class="actions"><button class="light" data-action="edit">Редактировать</button><button class="red" data-action="delete">Удалить</button></div>':''}</article>`;
  }).join('');
 }
 main.addEventListener('click',e=>{
@@ -155,6 +132,12 @@ function status(){
  const html=notice?'<p role="status" class="ok">'+esc(notice)+'</p>':'';
  notice='';return html;
 }
+async function publicReviews(v){
+ const rows=await api('public-feedback');if(v!==seq)return;
+ main.innerHTML=`<div class="row"><h1>Отзывы клиентов (${rows.length})</h1><button class="light small" id="refresh">Обновить</button></div>
+ <p class="muted">Отзывы доступны всем. Свои записи можно изменить в разделе «Мои отзывы».</p>${status()}${rows.length?cards(rows,false):'<p>Пока нет отзывов.</p>'}`;
+ $('#refresh').onclick=render;
+}
 async function mine(v){
  if(!user){
   main.innerHTML='<div class="box"><h1>Мои отзывы</h1><p>Войдите, чтобы посмотреть свои оценки и ответы руководителя.</p><button class="submit">Войти</button></div>';
@@ -163,14 +146,14 @@ async function mine(v){
  const rows=await api('mine');
  if(v!==seq)return;
  main.innerHTML=`<div class="row"><h1>Мои отзывы (${rows.length})</h1><button class="light small" id="refresh">Обновить</button></div>
- ${status()}${rows.length?cards(rows,false):'<p>У вас пока нет отзывов.</p>'}
+ ${status()}${rows.length?cards(rows,false,true):'<p>У вас пока нет отзывов.</p>'}
  <div class="actions"><a class="button" href="#review">Оставить отзыв</a></div>`;
  $('#refresh').onclick=render;
 }
 async function dashboard(v){
  main.innerHTML=`<div class="box"><div class="row"><h1>Качество обслуживания</h1></div>
  <form class="filters"><label>С<input type="date" name="start" required></label><label>По<input type="date" name="end" required></label>
- <label>Отзывы<select name="type"><option value="all">Все</option><option value="real">Обычные</option><option value="demo">Тестовые</option></select></label>
+ <label>Отзывы<select name="type"><option value="all">Все</option></select></label>
  <button>Показать</button></form>${errorBox}</div><div id="results" aria-live="polite">Загрузка…</div>`;
 
  const form=$('.filters');
@@ -194,12 +177,13 @@ async function render(){
  if(dlg.open)dlg.close();
  page=user?.role==='manager'?'manager':location.hash.slice(1);
  if(page==='manager' && user?.role!=='manager')page='review';
- if(!['mine','demo','manager'].includes(page))page='review';
+ if(!['mine','public','manager'].includes(page))page='review';
  main.className=page==='manager'?'wide':'';
- for(const a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+(page==='demo'?'review':page));
+ for(const a of document.querySelectorAll('nav a'))a.classList.toggle('active',a.hash==='#'+page);
  main.textContent='Загрузка…';
  try{
   if(page==='mine')await mine(v);
+  else if(page==='public')await publicReviews(v);
   else if(page==='manager')await dashboard(v);
   else await review(v);
  }catch(e){
