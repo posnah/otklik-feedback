@@ -73,6 +73,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(self.get()[1]['count'],0)
         self.assertEqual(self.get('all')[1]['count'],0)
 
+    def test_07_public_reviews(self):
+        self.assertEqual(self.send(),201)
+        code,rows=self.call('public-feedback',key='',profile='')
+        self.assertEqual(code,200)
+        self.assertEqual(rows[0]['comment'],'Быстро')
+
     def test_08_access(self):
         self.assertEqual(self.get(key='')[0],403)
 

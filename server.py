@@ -111,15 +111,14 @@ if __name__=='__main__':
                 # Only this startup connection sees the temporary copy.
                 db.execute('CREATE TEMP TABLE feedback (LIKE public.feedback INCLUDING INDEXES)')
                 db.execute('ALTER TABLE feedback ALTER COLUMN feedback_id ADD GENERATED ALWAYS AS IDENTITY, ALTER COLUMN deleted SET DEFAULT 0')
-                for i in (0,1):
-                    sample=dict(requestId=str(i),author='Check',serviceId=1,
-                                rating=4,comment='check',completed=True,demo=bool(i))
-                    status,body=core.save(db,sample,'check')
-                    if status!=201 or core.save(db,sample,'check')[0]!=409:
-                        raise RuntimeError('Feedback insert check failed')
-                if sorted(r['demo'] for r in core.mine(db,'check')[1])!=[0,1]:
+                sample=dict(requestId='check-regular',author='Check',serviceId=1,
+                            rating=4,comment='check',completed=True)
+                status,body=core.save(db,sample,'check')
+                if status!=201 or core.save(db,sample,'check')[0]!=409:
                     raise RuntimeError('Feedback read check failed')
-                print('Postgres feedback check passed: regular, demo, duplicates, read',flush=True)
+                if any(r['demo'] for r in core.mine(db,'check')[1]):
+                    raise RuntimeError('Feedback read check failed')
+                print('Postgres feedback check passed: regular, duplicates, read',flush=True)
         print('ОТКЛИК',URL,'\nДанные для входа в файле «Вход руководителя.txt» рядом с программой.\nНе закрывайте это окно.',flush=True)
         if '--no-browser' not in sys.argv:
             webbrowser.open(URL)
