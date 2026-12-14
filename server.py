@@ -107,7 +107,7 @@ if __name__=='__main__':
             if os.getenv('DATABASE_URL'):
                 # Only this startup connection sees the temporary copy.
                 db.execute('CREATE TEMP TABLE feedback (LIKE public.feedback INCLUDING INDEXES)')
-                db.execute('ALTER TABLE feedback ALTER COLUMN feedback_id ADD GENERATED ALWAYS AS IDENTITY')
+                db.execute('ALTER TABLE feedback ALTER COLUMN feedback_id ADD GENERATED ALWAYS AS IDENTITY, ALTER COLUMN deleted SET DEFAULT 0')
                 for i in (0,1):
                     sample=dict(requestId=str(i),author='Check',serviceId=1,
                                 rating=4,comment='check',completed=True,demo=bool(i))
@@ -124,3 +124,4 @@ if __name__=='__main__':
             http.serve_forever()
         except KeyboardInterrupt:
             pass
+
