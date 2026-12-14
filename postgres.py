@@ -19,7 +19,7 @@ class Database:
         with self:
             for stmt in script.split(';'):
                 if stmt.strip():
-                    self.execute(stmt)
+                    self.execute(stmt.strip())
     def execute(self,sql,params=()):
         if sql.startswith('INSERT OR IGNORE'):
             sql=sql.replace('INSERT OR IGNORE','INSERT')+' ON CONFLICT DO NOTHING'
@@ -33,3 +33,4 @@ class Database:
             raise sqlite3.IntegrityError from exc
         except psycopg.Error as exc:
             raise sqlite3.OperationalError from exc
+
