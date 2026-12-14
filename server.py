@@ -67,7 +67,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             result=self.route()
-        except sqlite3.Error:
+        except sqlite3.Error as exc:
+            code=getattr(exc.__cause__, 'sqlstate', None)
+            print('Database error:',type(exc).__name__,code,flush=True)
+            result=503,'База данных недоступна. Повторите запрос чуть позже.'
+            if code and code.startswith(('22','23','42')):
+                result=500,'Ошибка обработки данных. Попробуйте позже.'
+        except ConnectionError:
             result=503,'База данных недоступна. Повторите запрос чуть позже.'
         except (ValueError, RecursionError):
             result=400,'Не удалось прочитать запрос.'
@@ -98,6 +104,19 @@ if __name__=='__main__':
         with closing(core.connect()) as db:
             core.init(db)
             auth.init(db)
+            if os.getenv('DATABASE_URL'):
+                # Only this startup connection sees the temporary copy.
+                db.execute('CREATE TEMP TABLE feedback (LIKE public.feedback INCLUDING INDEXES)')
+                db.execute('ALTER TABLE feedback ALTER COLUMN feedback_id ADD GENERATED ALWAYS AS IDENTITY')
+                for i in (0,1):
+                    sample=dict(requestId=str(i),author='Check',serviceId=1,
+                                rating=4,comment='check',completed=True,demo=bool(i))
+                    status,body=core.save(db,sample,'check')
+                    if status!=201 or core.save(db,sample,'check')[0]!=409:
+                        raise RuntimeError('Feedback insert check failed')
+                if sorted(r['demo'] for r in core.mine(db,'check')[1])!=[0,1]:
+                    raise RuntimeError('Feedback read check failed')
+                print('Postgres feedback check passed: regular, demo, duplicates, read',flush=True)
         print('ОТКЛИК',URL,'\nДанные для входа в файле «Вход руководителя.txt» рядом с программой.\nНе закрывайте это окно.',flush=True)
         if '--no-browser' not in sys.argv:
             webbrowser.open(URL)

@@ -73,7 +73,7 @@ def save(db, data, owner):
             (request_id,service_id,rating,category,comment,created_at,demo,owner,author)
             VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(request_id) DO NOTHING RETURNING feedback_id""",
             (rid,sid,rating,'Демо' if demo else 'Обслуживание',note.strip(),
-             datetime.now().isoformat(timespec='seconds'),demo,owner,name.strip()))
+             datetime.now().isoformat(timespec='seconds'),int(demo),owner,name.strip()))
         result=row.fetchone()
     if not result:
         return 409, 'Запрос уже обработан. Повторная запись не создана.'
