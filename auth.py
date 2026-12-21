@@ -12,8 +12,18 @@ def init(db):
         db.execute("""CREATE TABLE IF NOT EXISTS accounts(
             login TEXT PRIMARY KEY, name TEXT NOT NULL, salt BLOB NOT NULL,
             hash BLOB NOT NULL, role TEXT NOT NULL, owner TEXT UNIQUE NOT NULL)""")
-        if not db.execute("SELECT 1 FROM accounts WHERE role='manager'").fetchone():
-            password=os.getenv('ADMIN_PASSWORD')
+        password=os.getenv('ADMIN_PASSWORD')
+        manager=db.execute("SELECT salt,hash FROM accounts WHERE login='admin' AND role='manager'").fetchone()
+        if manager:
+            # Render manages the site password independently of database credentials.
+            if os.getenv('RENDER') and password and not secrets.compare_digest(
+                    manager['hash'], digest(password,manager['salt'])):
+                if not 6 <= len(password) <= 128:
+                    raise ValueError('Check ADMIN_PASSWORD length')
+                salt=secrets.token_bytes(16)
+                db.execute("UPDATE accounts SET salt=?,hash=? WHERE login='admin' AND role='manager'",
+                           (salt,digest(password,salt)))
+        else:
             if not password and os.getenv('DATABASE_URL'):
                 raise RuntimeError('Set ADMIN_PASSWORD')
             password=password or secrets.token_urlsafe(12)
